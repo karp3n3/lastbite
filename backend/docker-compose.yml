@@ -1,0 +1,24 @@
+# Запуск сервера с PostgreSQL на своём VPS:  docker compose up -d --build
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lastbite
+      POSTGRES_USER: lastbite
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # данные переживают перезапуски и обновления
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://lastbite:${POSTGRES_PASSWORD}@db:5432/lastbite
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

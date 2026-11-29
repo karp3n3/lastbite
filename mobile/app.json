@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "LastBite",
+    "slug": "lastbite",
+    "scheme": "lastbite",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1E6B4A"
+    },
+    "ios": {
+      "bundleIdentifier": "kz.lastbite.app",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "kz.lastbite.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1E6B4A"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#1E6B4A"
+        }
+      ]
+    ],
+    "extra": {
+      "apiUrl": "http://192.168.18.69:8000"
+    }
+  }
+}
