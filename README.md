@@ -1,148 +1,217 @@
-# LastBite — мобильное приложение для iOS и Android
+# LastBite — Food Surplus Marketplace for iOS and Android
 
-Маркетплейс излишков еды: заведения выкладывают боксы со скидкой, покупатели бронируют их и забирают по коду.
+A food surplus marketplace where businesses offer discounted food boxes and customers reserve them for pickup using a redemption code.
 
-```
+## Project Structure
+
+```text
 lastbite/
-├── mobile/    приложение (React Native + Expo) — одна кодовая база для iOS и Android
-└── backend/   сервер API (Python, Starlette, PostgreSQL)
+├── mobile/    Mobile application (React Native + Expo) — one codebase for iOS and Android
+└── backend/   API server (Python, Starlette, PostgreSQL)
 ```
 
-## Что умеет
+## Features
 
-**Покупатель:** витрина боксов (сначала те, у которых раньше заканчивается выдача) · фильтр «только избранные заведения» · бронь 1–5 боксов · крупный код для кассы · отмена брони · избранные заведения · push, когда у избранного заведения появился бокс · удаление аккаунта.
+**Customer:**
+- Browse available food boxes, prioritised by the earliest pickup deadline.
+- Filter listings to show only favorite venues.
+- Reserve 1–5 boxes.
+- Display a large pickup code for redemption at the venue.
+- Cancel reservations.
+- Add venues to favorites.
+- Receive push notifications when a favorite venue publishes a new box.
+- Delete their account.
 
-**Заведение:** карточка заведения · публикация бокса (цены, количество, окно выдачи «сегодня/завтра, с–до») · снятие с продажи · экран «Выдача»: ввод кода или кнопка «Выдать» у брони, сумма к оплате · push о новой брони.
+**Business Partner:**
+- Create and manage a venue profile.
+- Publish food boxes with prices, quantities, and pickup time windows (today/tomorrow, from–to).
+- Remove listings from sale.
+- Use a dedicated pickup screen to enter a redemption code or redeem an active booking directly.
+- View the amount due for each booking.
+- Receive push notifications about new reservations.
 
-**Администратор:** модерация новых заведений (одобрить/отклонить). Админов может быть сколько угодно — список email в `ADMIN_EMAILS`.
+**Administrator:**
+- Moderate newly registered venues by approving or rejecting them.
+- Support multiple administrators through the `ADMIN_EMAILS` environment variable.
 
-## Что исправлено относительно беты бота
+## Improvements Compared to the Previous Bot Beta
 
-| Проблема беты | Как решено |
+| Previous limitation | Solution |
 |---|---|
-| Гонка при подтверждении брони | Списание одним атомарным `UPDATE … WHERE quantity_left >= :q`; тест: 20 одновременных покупателей на 5 боксов → продано ровно 5 |
-| Один захардкоженный админ | `ADMIN_EMAILS` — любое количество администраторов |
-| SQLite не держит нагрузку | PostgreSQL в продакшене; SQLite только для локальной разработки |
-| Нет отмены, количество не возвращалось | `POST /bookings/{id}/cancel` возвращает боксы в продажу; повторная отмена не возвращает дважды |
-| Можно забронировать один бокс много раз | Проверка + уникальный индекс «одна активная бронь на бокс»; тест: 10 одновременных повторов → прошла одна |
-| Риск потери данных на «эфемерном» диске | Данные в PostgreSQL (отдельный том / управляемая БД), а не в файле рядом с кодом |
-| Нет проверки времени выдачи | Конец позже начала, не в прошлом, окно ≤ 12 ч, не дальше 7 дней, обязателен часовой пояс |
-| «Избранное» — заглушка | Реализовано полностью, с push-уведомлениями |
+| Race condition during booking confirmation | Inventory is updated using a single atomic `UPDATE ... WHERE quantity_left >= :q` statement. Test: 20 concurrent buyers competing for 5 boxes resulted in exactly 5 boxes being sold. |
+| Only one hardcoded administrator | `ADMIN_EMAILS` supports multiple administrators. |
+| SQLite limitations under load | PostgreSQL is used in production; SQLite is used only for local development. |
+| No cancellation or inventory restoration | `POST /bookings/{id}/cancel` returns reserved boxes to inventory. Repeated cancellation does not restore them twice. |
+| Multiple active bookings for the same box | Validation and a unique index enforce one active booking per box. Test: 10 simultaneous duplicate attempts resulted in only one successful booking. |
+| Risk of data loss on ephemeral storage | Data is stored in PostgreSQL (a separate volume or managed database), rather than in a file alongside the application code. |
+| No pickup time validation | Pickup windows must end after they start, cannot be in the past, cannot exceed 12 hours, must be within the next 7 days, and must include a timezone. |
+| Favorites feature was only a placeholder | Fully implemented, including push notifications. |
 
-Сохранено из беты: криптостойкие коды выдачи (`secrets.choice`, без похожих символов 0/O, 1/I), upsert через `ON CONFLICT`.
+Features retained from the beta include cryptographically secure pickup codes (`secrets.choice`, excluding visually similar characters such as 0/O and 1/I) and database upserts using `ON CONFLICT`.
 
 ---
 
-## Шаг 1. Запустить сервер у себя (5 минут)
+## Step 1. Run the Backend Locally
 
-Нужен Python 3.11+.
+Python 3.11 or newer is required.
 
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python seed.py                     # демо-данные
+python seed.py                     # Generate demo data
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Проверка: откройте `http://localhost:8000/health`.
+To check whether the server is running, open:
 
-Демо-аккаунты (пароль `demo12345`): покупатель `buyer@demo.kz`, заведение `cafe@demo.kz`.
+`http://localhost:8000/health`
 
-Тесты: `python -m unittest discover -s tests -v`
+Demo accounts (password: `demo12345`):
+- Customer: `buyer@demo.kz`
+- Business partner: `cafe@demo.kz`
 
-## Шаг 2. Открыть приложение на своём телефоне
+Run tests:
 
-Нужен Node.js 20+ и приложение **Expo Go** на телефоне (App Store / Google Play). Телефон и компьютер — в одной Wi‑Fi сети.
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Step 2. Run the Mobile App on Your Phone
+
+Node.js 20 or newer and the **Expo Go** application (App Store / Google Play) are required. Your phone and computer must be connected to the same Wi-Fi network.
 
 ```bash
 cd mobile
 npm install
-npx expo install --fix             # подтянет точные версии библиотек под вашу версию Expo
+npx expo install --fix             # Install compatible library versions for your Expo SDK
 ```
 
-Узнайте IP компьютера в локальной сети (например, `192.168.1.10`) и запустите:
+Find your computer's local network IP address (for example, `192.168.1.10`) and start the application:
 
 ```bash
 EXPO_PUBLIC_API_URL=http://192.168.1.10:8000 npx expo start
 ```
 
-(Windows PowerShell: `$env:EXPO_PUBLIC_API_URL="http://192.168.1.10:8000"; npx expo start`)
+Windows PowerShell:
 
-Отсканируйте QR-код камерой (iPhone) или из Expo Go (Android). Push-уведомления в Expo Go не работают — они появятся в собранном приложении (шаг 4).
-
-## Шаг 3. Вывести сервер в интернет
-
-Приложению из магазина нужен сервер с **HTTPS** (iOS не пускает на обычный http).
-
-**Вариант А — Railway или Render (проще всего).** Создайте проект из папки `backend` (Dockerfile подхватится сам), добавьте сервис PostgreSQL и переменные:
-
+```powershell
+$env:EXPO_PUBLIC_API_URL="http://192.168.1.10:8000"; npx expo start
 ```
+
+Scan the QR code using your iPhone camera or the Expo Go app on Android.
+
+**Note:** Push notifications do not work in Expo Go. They are available in a standalone application build (see Step 4).
+
+## Step 3. Deploy the Backend
+
+The mobile application distributed through app stores requires a server with **HTTPS** (iOS does not allow regular HTTP connections).
+
+**Option A — Railway or Render (recommended for simplicity)**
+
+Create a project using the `backend` directory. The platform should automatically detect the Dockerfile. Add a PostgreSQL database and configure the following environment variables:
+
+```env
 APP_ENV=production
-DATABASE_URL=<строка подключения PostgreSQL от платформы>
-JWT_SECRET=<длинная случайная строка>
-ADMIN_EMAILS=ваш@email.kz
+DATABASE_URL=<PostgreSQL connection string provided by the platform>
+JWT_SECRET=<long random secret string>
+ADMIN_EMAILS=your@email.kz
 ```
 
-HTTPS-адрес платформа выдаст сама.
+The platform will provide an HTTPS address.
 
-**Вариант Б — свой VPS.** Скопируйте `backend/.env.example` в `.env`, заполните и выполните `docker compose up -d --build`. Для HTTPS поставьте перед сервером Caddy или nginx с Let's Encrypt.
+**Option B — Your Own VPS**
 
-`JWT_SECRET` сгенерировать: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
+Copy `backend/.env.example` to `.env`, configure the environment variables, and run:
 
-## Шаг 4. Собрать приложение и опубликовать в App Store и Google Play
+```bash
+docker compose up -d --build
+```
 
-Сборка идёт в облаке Expo (EAS) — Mac для iOS не нужен.
+For HTTPS, configure Caddy or nginx with Let's Encrypt in front of the server.
+
+Generate a secure `JWT_SECRET`:
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+## Step 4. Build and Publish to the App Store and Google Play
+
+Application builds are handled through Expo Application Services (EAS) in the cloud. A Mac is not required for iOS builds.
 
 ```bash
 npm install -g eas-cli
-eas login                          # бесплатный аккаунт на expo.dev
+eas login                          # Create a free account at expo.dev
 cd mobile
-eas init                           # привяжет проект; после этого заработают push
+eas init                            # Link the project and enable push notification configuration
 ```
 
-В `eas.json` замените `https://ВАШ-СЕРВЕР` на адрес из шага 3.
+In `eas.json`, replace `https://YOUR-SERVER` with the backend URL from Step 3.
 
-- **Тестовый APK для Android** (поставить на любой телефон по ссылке): `eas build -p android --profile preview`
-- **Сборки для магазинов:** `eas build -p all --profile production`
-- **Отправка в магазины:** `eas submit -p ios` и `eas submit -p android`
+- **Android preview APK** (installable on a phone using a download link):
 
-Что понадобится для публикации:
+```bash
+eas build -p android --profile preview
+```
 
-- **Apple Developer Program** и **Google Play Console** — платные аккаунты разработчика (у Apple ежегодный взнос, у Google разовый; актуальные цены — на их сайтах).
-- **Политика конфиденциальности** — ссылка на страницу (обязательна в обоих магазинах).
-- Скриншоты экранов, описание, иконка (иконка уже есть в `mobile/assets`).
-- **Удаление аккаунта внутри приложения** — уже реализовано (Профиль → Удалить аккаунт), это требование Apple.
-- Для новых личных аккаунтов Google Play требует закрытое тестирование перед публикацией — проверьте актуальные условия в Play Console.
+- **Production builds for app stores:**
 
-Перед публикацией поменяйте при желании `bundleIdentifier` / `package` (`kz.lastbite.app`) в `mobile/app.json` и адрес поддержки в `mobile/src/screens/ProfileScreen.js`.
+```bash
+eas build -p all --profile production
+```
+
+- **Submit builds to the app stores:**
+
+```bash
+eas submit -p ios
+eas submit -p android
+```
+
+### Requirements for Publication
+
+- **Apple Developer Program** and **Google Play Console** accounts. Apple charges an annual developer fee, while Google charges a one-time registration fee. Check their official websites for current pricing.
+- **Privacy Policy** — a publicly accessible link is required by both stores.
+- Screenshots, app description, and application icon (the icon is already available in `mobile/assets`).
+- **In-app account deletion** — already implemented (Profile → Delete Account), as required by Apple's guidelines.
+- New personal Google Play developer accounts may be subject to closed testing requirements before publication. Check the current requirements in Play Console.
+
+Before publishing, you may change the `bundleIdentifier` / `package` (`kz.lastbite.app`) in `mobile/app.json` and the support email address in `mobile/src/screens/ProfileScreen.js`.
 
 ---
 
-## Чего пока нет (следующие шаги)
+## Planned Improvements
 
-- Онлайн-оплата (Kaspi Pay, карты) — сейчас «оплата при получении».
-- Фото боксов и заведений, карта с заведениями рядом.
-- Восстановление пароля по email.
-- Ограничение частоты попыток входа на сервере (можно добавить на уровне Cloudflare/nginx).
-- Перенос пользователей и истории из Telegram-бота.
+The following features have not yet been implemented:
 
-## API кратко
+- Online payments (Kaspi Pay, bank cards). Currently, payment is made at pickup.
+- Photos of food boxes and venues, as well as a map showing nearby venues.
+- Password recovery via email.
+- Server-side rate limiting for login attempts (can be added through Cloudflare or nginx).
+- Migration of users and booking history from the Telegram bot.
 
-| Метод | Путь | Кто |
+## API Overview
+
+| Method | Endpoint | Access |
 |---|---|---|
-| POST | `/auth/register`, `/auth/login` | все |
-| GET / DELETE | `/me` | вошедший |
-| POST | `/me/push-token` | вошедший |
-| GET | `/listings`, `/listings/{id}` (`?favorites=1`) | вошедший |
-| POST / GET | `/bookings` | покупатель |
-| POST | `/bookings/{id}/cancel` | покупатель |
-| GET, PUT, DELETE | `/favorites`, `/favorites/{venue_id}` | вошедший |
-| GET / POST / PUT | `/partner/venues[/{id}]` | заведение |
-| GET / POST | `/partner/listings`, `/partner/listings/{id}/close` | заведение |
-| GET | `/partner/bookings?status=active` | заведение |
-| POST | `/partner/redeem` `{code}` | заведение |
-| GET / POST | `/admin/venues`, `/admin/venues/{id}/approve`, `…/reject` | админ |
+| POST | `/auth/register`, `/auth/login` | All users |
+| GET / DELETE | `/me` | Authenticated users |
+| POST | `/me/push-token` | Authenticated users |
+| GET | `/listings`, `/listings/{id}` (`?favorites=1`) | Authenticated users |
+| POST / GET | `/bookings` | Customers |
+| POST | `/bookings/{id}/cancel` | Customers |
+| GET, PUT, DELETE | `/favorites`, `/favorites/{venue_id}` | Authenticated users |
+| GET / POST / PUT | `/partner/venues[/{id}]` | Business partners |
+| GET / POST | `/partner/listings`, `/partner/listings/{id}/close` | Business partners |
+| GET | `/partner/bookings?status=active` | Business partners |
+| POST | `/partner/redeem` `{code}` | Business partners |
+| GET / POST | `/admin/venues`, `/admin/venues/{id}/approve`, `…/reject` | Administrators |
 
-Ошибки приходят как `{"detail": "текст на русском"}` — приложение показывает его пользователю как есть.
+Errors are returned in the following format:
+
+```json
+{"detail": "error message in Russian"}
+```
+
+The mobile application displays the returned error message to the user as provided.
